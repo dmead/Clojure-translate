@@ -9,23 +9,23 @@ import Language.Haskell.Exts.Syntax as HS
 
 --rule (a) page 132
 
-deSugar (HS.ListComp exp ((QualStmt (Generator _ gpat gexp)):qs)) 
-    = (App 
-       (Var (UnQual (Ident "flatmap")))
-       (Tuple [(Lambda (SrcLoc "" 0 0) [gpat]
-                           (deSugar (ListComp exp qs))), gexp])
+deSugar (HS.ListComp l exp ((QualStmt _ (Generator _ gpat gexp)):qs)) 
+    = (App l
+       (Var l (UnQual l (Ident l "flatmap")))
+       (Tuple l Boxed [(Lambda l [gpat]
+                           (deSugar (ListComp l exp qs))), gexp])
       )
 
 --rule (b)
-deSugar (ListComp  exp ((QualStmt (Qualifier guard)): qs)) = 
-    If (deSugar guard)
-           (deSugar (ListComp exp qs))
-           (List [])
+deSugar (ListComp l exp ((QualStmt _ (Qualifier _ guard)): qs)) = 
+    If l (deSugar guard)
+           (deSugar (ListComp l exp qs))
+           (List l [])
           
 
 --rule (c) 
 --deSugar (ListComp exp []) = (App (App (Var (Special Cons)) exp) (List []))
-deSugar (ListComp exp []) = (InfixApp exp (QConOp (Special Cons)) (List []))
+deSugar (ListComp l exp []) = (InfixApp l exp (QConOp l (Special l (Cons l))) (List l []))
 
 
 

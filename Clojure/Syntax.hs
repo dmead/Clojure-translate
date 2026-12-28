@@ -12,7 +12,7 @@ module Clojure.Syntax where
 
 import Data.Data
 import Data.Typeable
-import Data.Generics.PlateData
+import Data.Generics.Uniplate.Data
 
 
 {- | a container for clojure namespaces.    
