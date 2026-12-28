@@ -65,8 +65,11 @@ data Sexp = Atomic Atom
          | WildCard
          | Void 
          | Cons
-         | Lambda [Sexp] Sexp
          -- ^ cons with it's element as a general sexp
+         | Lambda [Sexp] Sexp
+         -- ^ curried anonymous function: one pattern per argument, and the body
+         | Cases [Sexp]
+         -- ^ anonymous function of one argument, defined by several clauses
          | IF Sexp Sexp Sexp             
          -- ^ if expr then expr else expr (conditionals)
          | Apply Sexp Sexp               
@@ -75,8 +78,9 @@ data Sexp = Atomic Atom
          | PInfixApply Sexp Sexp Sexp     
          -- ^ a general form for infix function calls
          | BMatch (Sexp, Sexp)
+         -- ^ a clause: a Plist with one pattern per curried argument, and the body
          | Func Sexp [Sexp]
-         -- ^function def and it's pattern cases
+         -- ^function def and it's pattern cases, all BMatch
          | List [Sexp]
          -- ^ regular s-expression list
          | Gensym Sexp

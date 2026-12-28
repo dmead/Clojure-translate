@@ -57,8 +57,8 @@ matchname (Match _  name _  _ _ ) =  name
 translateDecl :: Decl l -> Sexp
 translateDecl (FunBind _ matches) = 
     let funcname = translateName . matchname . head $ matches        
-    in Func funcname (map (translateMatch False ) matches)
---    in unpackLambdas $ Func funcname (map (translateMatch False ) matches)
+    in Func funcname (map translateMatch matches)
+--    in unpackLambdas $ Func funcname (map translateMatch matches)
 
 {-
 translateDecl (PatBind srcloc pat (Maybe atype) rhs binds) =
@@ -119,44 +119,28 @@ translateExp (HS.List _ x) = Sexp.List (map translateExp x)
 translateExp (HS.Tuple _ _ x) = Sexp.List (map translateExp x)
 translateExp (Paren _ x) = translateExp x
 translateExp (HS.If _ x y z ) = Sexp.IF (translateExp x) (translateExp  y) (translateExp z)
-translateExp (HS.Lambda loc pats exp) = 
-    if (length pats == 1) then
-    Sexp.Lambda (map (translatePattern) pats) (translateExp exp)
-    else 
-    Sexp.Lambda [translatePattern (head pats)] (translateExp (HS.Lambda loc (tail pats) exp))
+translateExp (HS.Lambda _ pats exp) = Sexp.Lambda (map translatePattern pats) (translateExp exp)
+translateExp (HS.LCase _ alts) = Sexp.Cases (map translateAlt alts)
 
 translateExp (HS.ListComp l exp stmts) = translateExp $ DS.deSugar  $ (HS.ListComp l exp stmts)
 
 
 
 
-{- | 'translateMatch' translates a match section of a function declaration
-  into a clojure function definition
+{- | 'translateMatch' translates one clause of a function declaration
+  into its patterns, one per argument, and its body
  -}
 
---translateMatch :: Match -> Sexp
---translateMatch curried (Match _  name (p1:[])  _    (UnGuardedRhs rhs) binds)  =
- --           (BMatch (translatePattern p1, translateExp rhs))
+translateMatch :: Match l -> Sexp
+translateMatch (Match _ _ pats (UnGuardedRhs _ rhs) Nothing) =
+    BMatch (Plist (map translatePattern pats), translateExp rhs)
+translateMatch _ = error "guards, where clauses and infix definitions are not supported"
 
-translateMatch curried (Match _  name (p1:[])  (UnGuardedRhs _ rhs) binds)  =
-    if (curried == True) 
-    then Sexp.Lambda [translatePattern p1]
-             (BMatch (translatePattern p1, translateExp rhs))
-    else (BMatch (translatePattern p1, translateExp rhs))
+translateAlt :: Alt l -> Sexp
+translateAlt (Alt _ pat (UnGuardedRhs _ rhs) Nothing) =
+    BMatch (Plist [translatePattern pat], translateExp rhs)
+translateAlt _ = error "guards and where clauses are not supported in a case"
 
-translateMatch curried (Match l  name (p1:pats)  (UnGuardedRhs l' rhs) binds) 
-  =   if (curried == True)
-      then Sexp.Lambda [translatePattern p1] 
-               (BMatch (translatePattern p1, 
-            (translateMatch True (Match l name  (pats) (UnGuardedRhs l' rhs) binds))))
-      else           
-          (BMatch 
-           (translatePattern p1,     
-                (translateMatch True (Match l name  (pats) (UnGuardedRhs l' rhs) binds))))
-           
-
-
-                  
 
 {- | 'translateLiteral' converts a haskell literal into an s-expression atom
 
@@ -179,4 +163,5 @@ translatePattern (PParen _ x) = translatePattern x
 translatePattern (PList _ x) = Sexp.Plist (map (translatePattern) x)
 translatePattern (HS.PTuple _ _ x) = Sexp.Plist (map translatePattern x)
 translatePattern (HS.PWildCard _) = WildCard
-translatePattern (PLit _ _ x) = translateLiteral x
+translatePattern (PLit _ (Signless _) x) = translateLiteral x
+translatePattern (PLit _ (Negative _) (HS.Int _ x _)) = Atomic (Sexp.Int (negate x))

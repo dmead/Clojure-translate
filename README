@@ -1,0 +1,33 @@
+Clojure-translate
+=================
+
+Translates a small subset of Haskell into Clojure.
+
+Build (GHC 9, haskell-src-exts and uniplate):
+
+    cabal build
+
+Translate a file; this writes hanoi.hs.clj next to it:
+
+    Clojure-Translate tests/hanoi.hs
+
+Run the result by loading backend.clj first:
+
+    (load-file "backend.clj")
+    (load-file "tests/hanoi.hs.clj")
+    (hanoi 3)
+
+Haskell tuples and lists both become Clojure lists, and functions of several
+arguments are curried: add x y is called as ((add 2) 3). A Haskell name that
+means something to Clojure gets an underscore, so list becomes list_.
+
+Check the test programs against the answers GHC gives:
+
+    clojure tests/check.clj
+
+Supported: functions defined by pattern matching on variables, _, integers,
+characters, lists, tuples and (x:xs); if; lambdas; list comprehensions with
+generators and guards; arithmetic, comparison, : and ++.
+
+Not supported: type signatures, guards on functions, where, let, case, do,
+strings, constants, data types, && || and /=, and the Prelude functions.

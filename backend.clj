@@ -312,25 +312,49 @@
 	      (~h ~l1)))))))
 
 
+;; ---------------------------------------------------------------------
+;; What translated programs use: match-case, flat-map and ++.
+;;
+;; Haskell names cannot contain a dash, so a translated program can't
+;; redefine or shadow anything here.
 
+(defn match-pattern
+  "Match value against a quoted pattern: a symbol, _, a literal, (cons x xs),
+  or a list of patterns. Returns a map from symbol to value, or nil."
+  [pat value]
+  (cond
+    (= pat '_) {}
+    (symbol? pat) {pat value}
+    (not (seq? pat)) (when (= pat value) {})
+    (not (sequential? value)) nil
+    (= (first pat) 'cons) (when (seq value)
+                            (match-pattern (rest pat) (list (first value) (rest value))))
+    (= (count pat) (bounded-count (inc (count pat)) value))
+    (reduce (fn [binds [p v]]
+              (if-let [more (match-pattern p v)] (merge binds more) (reduced nil)))
+            {} (map vector pat value))))
 
-(defn flatmap [params]
-  (let [b0 (match `(f ()) params)
-	b1 (match `(f (cons x xs)) params)
-	]
-    (cond (matches b0) (eval (applyBinds b0 `()))
-	  (matches b1) (eval (applyBinds b1 `(++ (f x) (flatmap (list f xs))))))))
+(defn pattern-vars [pat]
+  (cond (= pat '_) []
+        (symbol? pat) [pat]
+        (seq? pat) (mapcat pattern-vars (if (= (first pat) 'cons) (rest pat) pat))
+        :else []))
 
+(defmacro match-case
+  "Evaluate the body of the first clause whose pattern matches value, with the
+  pattern's variables bound as ordinary locals. Clauses are pattern body pairs."
+  [name value & clauses]
+  (let [v (gensym "value-")
+        binds (gensym "binds-")]
+    `(let [~v ~value]
+       ~(reduce (fn [otherwise [pat body]]
+                  `(if-let [~binds (match-pattern '~pat ~v)]
+                     (let [{:syms [~@(pattern-vars pat)]} ~binds] ~body)
+                     ~otherwise))
+                `(list :patternmatchfail '~name ~v)
+                (reverse (partition 2 clauses))))))
 
-
-
-
-
-
-
-
-
-
-
-
-
+(defn flat-map
+  "concatMap, taking its two arguments as a tuple"
+  [[f xs]]
+  (mapcat f xs))
