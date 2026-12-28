@@ -6,10 +6,12 @@ License-file: LICENSE
 Author: Daniel Mead
 Maintainer: d.w.mead@gmail.com
 Build-Type: Simple
-Cabal-Version: >=1.2
+Cabal-Version: >=1.10
 
 Executable Clojure-Translate
   Main-is: Main.hs
-  Build-Depends: base >= 3, haskell-src-exts >=1.10.2, uniplate >=1.6, base
+  Other-modules: Clojure.AstTransform, Clojure.CodeGen, Clojure.DeSugar, Clojure.Syntax, Clojure.Translate
+  Build-Depends: base >= 4 && < 5, haskell-src-exts >= 1.18 && < 1.24, uniplate >= 1.6
+  Default-Language: Haskell98
 
 

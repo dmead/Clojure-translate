@@ -1,0 +1,32 @@
+-- things the generated Clojure could plausibly get wrong
+later x = helper x + 1
+helper x = x * 10
+isEven 0 = 1
+isEven n = isOdd (n - 1)
+isOdd 0 = 0
+isOdd n = isEven (n - 1)
+sign (-1) = 100
+sign 0 = 0
+sign n = n
+vowel 'a' = 1
+vowel ' ' = 2
+vowel c = 0
+pick a b c = if a > b then b else c
+ones list = [fn | fn <- list, fn > 1]
+cons params b0 = params - b0
+third (a,b,c) = c
+member x [] = 0
+member x (y:ys) = if x <= y then y else member x ys
+zipw f [] ys = []
+zipw f xs [] = []
+zipw f (x:xs) (y:ys) = f x y : zipw f xs ys
+adder n = \x -> \y -> x + y * n
+swapper p = (\(a,b) -> (b,a)) p
+two x = (\a b -> a - b) x 3
+shadow x = (\x -> x + 1) (x * 2)
+pairs n = [(x,y) | x <- n, y <- n, x < y]
+nested xss = [[y + 1 | y <- xs] | xs <- xss]
+heads xss = [x | (x:rest) <- xss]
+firstOf (x:_) = x
+deep ((a,b):(c,d):rest) = (a + d, b + c, rest)
+ident xs = xs

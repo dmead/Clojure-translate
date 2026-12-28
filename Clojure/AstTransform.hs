@@ -3,7 +3,7 @@ module Clojure.AstTransform where
 import Clojure.Syntax as Sexp
 import Data.Data
 import Data.Typeable
-import Data.Generics.PlateData
+import Data.Generics.Uniplate.Data
 
 
 

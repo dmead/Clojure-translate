@@ -25,7 +25,6 @@ import Clojure.AstTransform
 import System.IO.Unsafe
 import System.IO
 import System.Environment
-import Data.Generics.Uniplate
 
 {- |
    'astfromFile' calls the parser from 

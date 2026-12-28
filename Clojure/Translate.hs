@@ -11,7 +11,7 @@ found in Clojure.Sytnax
 
 module Clojure.Translate where
 
-import Language.Haskell.Exts.Syntax as HS
+import Language.Haskell.Exts.Syntax as HS hiding (Namespace)
 import Clojure.Syntax as Sexp
 import Clojure.DeSugar as DS
 import Clojure.AstTransform
@@ -20,7 +20,7 @@ class Translateable a where
     translate :: a -> Namespace
 
 
-instance Translateable Module where
+instance Translateable (Module l) where
     translate a = translateModule a
 
 
@@ -35,10 +35,13 @@ instance Translateable Module where
 as well as a list of declarations. For now, we're just preseving the name along with declarations.
 -}
 
-modstring (ModuleName x) = x 
-translateModule :: Module -> Namespace
-translateModule (Module _  modname _  _ _ _ decl) = 
-    Namespace (modstring modname) ( map (translateDecl) decl)
+-- a file without a module header is module Main
+modstring (Just (ModuleHead _ (ModuleName _ x) _ _)) = x
+modstring Nothing = "Main"
+
+translateModule :: Module l -> Namespace
+translateModule (Module _  modhead _ _ decl) = 
+    Namespace (modstring modhead) ( map (translateDecl) decl)
 
 
 {- | 'translateDecl' translates a declaration found under a haskell module to a clojure
@@ -47,15 +50,15 @@ bindings for now.
 -}
 
 
-matchname (Match _  name _  _   _ _ ) =  name
+matchname (Match _  name _  _ _ ) =  name
 
 
 
-translateDecl :: Decl -> Sexp
-translateDecl (FunBind matches) = 
+translateDecl :: Decl l -> Sexp
+translateDecl (FunBind _ matches) = 
     let funcname = translateName . matchname . head $ matches        
-    in Func funcname (map (translateMatch False ) matches)
---    in unpackLambdas $ Func funcname (map (translateMatch False ) matches)
+    in Func funcname (map translateMatch matches)
+--    in unpackLambdas $ Func funcname (map translateMatch matches)
 
 {-
 translateDecl (PatBind srcloc pat (Maybe atype) rhs binds) =
@@ -67,13 +70,13 @@ translateDecl (PatBind srcloc pat (Maybe atype) rhs binds) =
    'translateQName' translates qualified names into a list atom 
 -}
 
-translateQName :: QName -> Sexp
-translateQName (UnQual x) = translateName x
-translateQName (Special x) =  translateSpecial x
+translateQName :: QName l -> Sexp
+translateQName (UnQual _ x) = translateName x
+translateQName (Special _ x) =  translateSpecial x
  
 
-translateSpecial :: SpecialCon -> Sexp
-translateSpecial HS.Cons  = Sexp.Cons
+translateSpecial :: SpecialCon l -> Sexp
+translateSpecial (HS.Cons _) = Sexp.Cons
 
 
 {- | 
@@ -83,97 +86,82 @@ translateSpecial HS.Cons  = Sexp.Cons
 
 
 --translate bindings declarations, as opposed to top level ones which have different syntax
-translateBDecl  (PatBind _ pat _ (UnGuardedRhs exp) binds)  = (translatePattern pat, translateExp exp)
+translateBDecl  (PatBind _ pat (UnGuardedRhs _ exp) binds)  = (translatePattern pat, translateExp exp)
 
 
-translateBinds (BDecls decls) = Sexp.Binds $ map translateBDecl decls
+translateBinds (BDecls _ decls) = Sexp.Binds $ map translateBDecl decls
 
 
 --translateStmt :: HS.Stmt -> Sexp.Stmt
 translateStmt (HS.Generator _ pat exp) = Sexp.Gen (translatePattern pat) (translateExp exp)
-translateStmt (HS.Qualifier exp) = Sexp.Qualifier (translateExp exp)
-translateStmt (HS.LetStmt binds) = Sexp.LetStmt (translateBinds binds)
+translateStmt (HS.Qualifier _ exp) = Sexp.Qualifier (translateExp exp)
+translateStmt (HS.LetStmt _ binds) = Sexp.LetStmt (translateBinds binds)
 
-translateQualStmt (QualStmt stmt) = translateStmt stmt
+translateQualStmt (QualStmt _ stmt) = translateStmt stmt
 
-translateQOP :: QOp -> Sexp
-translateQOP (QVarOp x) = translateQName x
-translateQOP (QConOp x) = translateQName x
+translateQOP :: QOp l -> Sexp
+translateQOP (QVarOp _ x) = translateQName x
+translateQOP (QConOp _ x) = translateQName x
 
 
 {- |
    'translateExp' translates haskell expressions into equivilent S-expressions
 -}
 
-translateExp :: Exp -> Sexp
-translateExp (Con x ) = translateQName x
-translateExp (HS.Var x ) = translateQName x
-translateExp (HS.Lit x) = translateLiteral x
-translateExp (HS.InfixApp a sym b) = InfixApply (translateExp a) (translateQOP sym) (translateExp b)
-translateExp (App x y) = Apply (translateExp x) (translateExp y)
+translateExp :: Exp l -> Sexp
+translateExp (Con _ x ) = translateQName x
+translateExp (HS.Var _ x ) = translateQName x
+translateExp (HS.Lit _ x) = translateLiteral x
+translateExp (HS.InfixApp _ a sym b) = InfixApply (translateExp a) (translateQOP sym) (translateExp b)
+translateExp (App _ x y) = Apply (translateExp x) (translateExp y)
 --translateExp (HS.List []) = Sexp.Nilc
-translateExp (HS.List x) = Sexp.List (map translateExp x)
-translateExp (HS.Tuple x) = Sexp.List (map translateExp x)
-translateExp (Paren x) = translateExp x
-translateExp (HS.If x y z ) = Sexp.IF (translateExp x) (translateExp  y) (translateExp z)
-translateExp (HS.Lambda loc pats exp) = 
-    if (length pats == 1) then
-    Sexp.Lambda (map (translatePattern) pats) (translateExp exp)
-    else 
-    Sexp.Lambda [translatePattern (head pats)] (translateExp (HS.Lambda loc (tail pats) exp))
+translateExp (HS.List _ x) = Sexp.List (map translateExp x)
+translateExp (HS.Tuple _ _ x) = Sexp.List (map translateExp x)
+translateExp (Paren _ x) = translateExp x
+translateExp (HS.If _ x y z ) = Sexp.IF (translateExp x) (translateExp  y) (translateExp z)
+translateExp (HS.Lambda _ pats exp) = Sexp.Lambda (map translatePattern pats) (translateExp exp)
+translateExp (HS.LCase _ alts) = Sexp.Cases (map translateAlt alts)
 
-translateExp (HS.ListComp exp stmts) = translateExp $ DS.deSugar  $ (HS.ListComp exp stmts)
+translateExp (HS.ListComp l exp stmts) = translateExp $ DS.deSugar  $ (HS.ListComp l exp stmts)
 
 
 
 
-{- | 'translateMatch' translates a match section of a function declaration
-  into a clojure function definition
+{- | 'translateMatch' translates one clause of a function declaration
+  into its patterns, one per argument, and its body
  -}
 
---translateMatch :: Match -> Sexp
---translateMatch curried (Match _  name (p1:[])  _    (UnGuardedRhs rhs) binds)  =
- --           (BMatch (translatePattern p1, translateExp rhs))
+translateMatch :: Match l -> Sexp
+translateMatch (Match _ _ pats (UnGuardedRhs _ rhs) Nothing) =
+    BMatch (Plist (map translatePattern pats), translateExp rhs)
+translateMatch _ = error "guards, where clauses and infix definitions are not supported"
 
-translateMatch curried (Match _  name (p1:[])  _    (UnGuardedRhs rhs) binds)  =
-    if (curried == True) 
-    then Sexp.Lambda [translatePattern p1]
-             (BMatch (translatePattern p1, translateExp rhs))
-    else (BMatch (translatePattern p1, translateExp rhs))
+translateAlt :: Alt l -> Sexp
+translateAlt (Alt _ pat (UnGuardedRhs _ rhs) Nothing) =
+    BMatch (Plist [translatePattern pat], translateExp rhs)
+translateAlt _ = error "guards and where clauses are not supported in a case"
 
-translateMatch curried (Match _  name (p1:pats)  _   (UnGuardedRhs rhs) binds) 
-  =   if (curried == True)
-      then Sexp.Lambda [translatePattern p1] 
-               (BMatch (translatePattern p1, 
-            (translateMatch True (Match (SrcLoc "" 0 0) name  (pats) Nothing (UnGuardedRhs rhs) binds))))
-      else           
-          (BMatch 
-           (translatePattern p1,     
-                (translateMatch True (Match (SrcLoc "" 0 0) name  (pats) Nothing (UnGuardedRhs rhs) binds))))
-           
-
-
-                  
 
 {- | 'translateLiteral' converts a haskell literal into an s-expression atom
 
 -}
 --translateLiteral::  Literal -> Atom
-translateLiteral (HS.Char x) = Atomic (Sexp.Lit x)
-translateLiteral (HS.Int x) = Atomic (Sexp.Int x)
+translateLiteral (HS.Char _ x _) = Atomic (Sexp.Lit x)
+translateLiteral (HS.Int _ x _) = Atomic (Sexp.Int x)
 
 --translateName :: Name -> Atom
-translateName (HS.Ident x) = Atomic $ Sexp.Ident x
-translateName (HS.Symbol x) = Atomic $ Sexp.Symbol x
+translateName (HS.Ident _ x) = Atomic $ Sexp.Ident x
+translateName (HS.Symbol _ x) = Atomic $ Sexp.Symbol x
 
 
 
 
-translatePattern (PVar x) = translateName x
-translatePattern (PInfixApp e1 op e2) = PInfixApply (translatePattern e1) (translateQName op) (translatePattern e2)
-translatePattern (PParen x) = translatePattern x
+translatePattern (PVar _ x) = translateName x
+translatePattern (PInfixApp _ e1 op e2) = PInfixApply (translatePattern e1) (translateQName op) (translatePattern e2)
+translatePattern (PParen _ x) = translatePattern x
 --translatePattern (PList []) = Nil
-translatePattern (PList x) = Sexp.Plist (map (translatePattern) x)
-translatePattern (HS.PTuple x) = Sexp.Plist (map translatePattern x)
-translatePattern (HS.PWildCard) = WildCard
-translatePattern (PLit x) = translateLiteral x
+translatePattern (PList _ x) = Sexp.Plist (map (translatePattern) x)
+translatePattern (HS.PTuple _ _ x) = Sexp.Plist (map translatePattern x)
+translatePattern (HS.PWildCard _) = WildCard
+translatePattern (PLit _ (Signless _) x) = translateLiteral x
+translatePattern (PLit _ (Negative _) (HS.Int _ x _)) = Atomic (Sexp.Int (negate x))
